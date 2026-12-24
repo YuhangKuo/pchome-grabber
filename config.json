@@ -1,0 +1,25 @@
+{
+  "dry_run": true,
+  "early_click_seconds": 60,
+  "first_reload_after_seconds": 3,
+  "max_checkout_attempts": 3,
+  "max_total_twd": null,
+  "monitor_until": "2026-12-25T16:30:00+08:00",
+  "payment_priority": [
+    "悠遊付",
+    "ATM",
+    "貨到付款",
+    "已儲存信用卡一次付清"
+  ],
+  "poll_interval_ms": 700,
+  "product_id": "DGCQ39-A900KS4LJ",
+  "product_name": "Pokémon Store 精靈球造型鑰匙收納架",
+  "profile_dir": "%LOCALAPPDATA%\\PChomeGrabberProfile",
+  "quantity": 1,
+  "reload_interval_seconds": 10,
+  "sale_time": "2026-12-25T16:00:00+08:00",
+  "texts": {},
+  "url": "https://24h.pchome.com.tw/prod/DGCQ39-A900KS4LJ",
+  "headless": false,
+  "cart_url": "https://ecssl.pchome.com.tw/fsrwd/cart"
+}

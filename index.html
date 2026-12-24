@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PChome 搶購程式使用說明</title>
+<style>
+  body{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:24px 18px 60px;line-height:1.75;color:#1c2430;background:#f7f8fa}
+  h1{font-size:1.7rem;margin:.2em 0} h2{font-size:1.25rem;margin-top:1.6em;border-bottom:2px solid #e3e7ee;padding-bottom:.3em}
+  .card{background:#fff;border:1px solid #e3e7ee;border-radius:14px;padding:18px 20px;margin:16px 0}
+  .btn{display:inline-block;background:#d9232e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700;margin:6px 8px 6px 0}
+  .btn.sub{background:#fff;color:#d9232e;border:2px solid #d9232e}
+  table{border-collapse:collapse;width:100%;background:#fff} th,td{border:1px solid #e3e7ee;padding:8px 10px;text-align:left}
+  code{background:#eef1f6;padding:1px 6px;border-radius:5px}
+  .warn{background:#fff4e5;border-color:#f2cf9a}
+</style>
+</head>
+<body>
+<h1>PChome 搶購程式</h1>
+<p>半自動搶購程式，支援 Windows 與 Mac。開賣時間自動開啟商品頁、點擊購買、進入結帳並送出訂單；遇到驗證碼或付款確認時響提示音停下來等你處理。程式不保存帳號、密碼或卡號。</p>
+<div class="card">
+  <p><strong>目前設定：</strong>Pokémon Store 精靈球造型鑰匙收納架，2026-12-25 16:00 開賣，買 1 件，付款優先悠遊付（送出後手機掃 QR Code 才扣款），監控補貨至 16:30。</p>
+  <a class="btn" href="https://github.com/YuhangKuo/pchome-grabber/archive/refs/heads/main.zip">下載程式（zip）</a>
+  <a class="btn sub" href="https://github.com/YuhangKuo/pchome-grabber">GitHub 專案頁</a>
+</div>
+
+<h2>開始之前</h2>
+<p>需要 Windows 或 Mac 電腦，並先安裝 Python 3.10 以上版本。Windows 安裝時記得勾選「Add python.exe to PATH」。</p>
+
+<h2>使用步驟</h2>
+<ol>
+  <li>下載 zip 後解壓縮，不要直接在 zip 預覽畫面裡點檔案。</li>
+  <li>Windows 雙擊 <code>START.bat</code>；Mac 雙擊 <code>START.command</code>（第一次會自動安裝套件，需要幾分鐘；若 macOS 擋下，在檔案上按右鍵選「打開」）。</li>
+  <li>看到中文選單後，輸入數字再按 Enter 執行。</li>
+</ol>
+
+<h2>選單功能</h2>
+<table>
+<tr><th>輸入</th><th>功能</th><th>說明</th></tr>
+<tr><td>1</td><td>咖啡流程測試</td><td>練習完整流程，走到付款頁就停，不下單</td></tr>
+<tr><td>2</td><td>定時演練</td><td>待命 1 分鐘後自動點擊，不下單；結尾顯示「測試結果：通過」就是正常</td></tr>
+<tr><td>3</td><td>目標商品檢查</td><td>只打開商品頁確認狀態</td></tr>
+<tr><td>4</td><td>送出測試</td><td>真的送出訂單並顯示悠遊付 QR Code，不掃碼不扣款</td></tr>
+<tr><td>5</td><td>信用卡流程測試</td><td>確認選到信用卡，不送出</td></tr>
+<tr><td>6</td><td>信用卡送出測試</td><td>警告：送出後直接扣款</td></tr>
+<tr><td>7</td><td>登入檢查</td><td>確認 PChome 是否已登入，順便清空購物車</td></tr>
+<tr><td>8</td><td>安裝必要套件</td><td>第一次使用時執行一次（Mac 會自動安裝）</td></tr>
+<tr><td>9</td><td>正式搶購</td><td>開賣當天使用，待命到開賣時間自動購買</td></tr>
+<tr><td>0</td><td>結束</td><td>關閉選單</td></tr>
+</table>
+
+<h2>正式搶購當天</h2>
+<ol>
+  <li>開賣前 20 分鐘：清空購物車、電腦插電並關閉自動休眠、暫停雲端同步與下載、手機先登入悠遊付確認餘額。</li>
+  <li>開賣前 5 分鐘：啟動程式輸入 <code>9</code>。程式先檢查登入與購物車，再打開商品頁待命。視窗不要關，人坐在電腦前。</li>
+  <li>開賣後程式自動購買並送出。出現悠遊付 QR Code 時響提示音，立刻用手機掃碼，掃之前先看一眼金額。</li>
+  <li>第一波沒搶到時，程式會繼續監控補貨 30 分鐘，不要關閉視窗。</li>
+</ol>
+
+<div class="card warn">
+<strong>絕對不要：</strong>訂單送出後再跑一次程式（可能重複下單，先查訂單）；手機和程式同時按購買；開賣前臨時修改程式。
+</div>
+
+<h2>出問題時</h2>
+<ul>
+  <li>雙擊沒反應：先確認已解壓縮；Windows 跳出安全警告時按「其他資訊」→「仍要執行」。</li>
+  <li>找不到 Python：重新安裝 Python 3.10 以上，Windows 記得勾選加入 PATH。</li>
+  <li>程式顯示錯誤：保留 <code>logs</code> 資料夾最新紀錄與 <code>screenshots</code> 截圖，截圖含個人資料不要公開分享。</li>
+</ul>
+<p>完整說明見專案內的 SOP.md。本程式僅供個人使用，請遵守 PChome 服務條款。</p>
+</body>
+</html>
