@@ -1,7 +1,7 @@
 {
   "dry_run": true,
   "early_click_seconds": 60,
-  "first_reload_after_seconds": 3,
+  "first_reload_after_seconds": 0,
   "max_checkout_attempts": 3,
   "max_total_twd": null,
   "monitor_until": "2026-12-25T16:30:00+08:00",
@@ -21,5 +21,8 @@
   "texts": {},
   "url": "https://24h.pchome.com.tw/prod/DGCQ39-A900KS4LJ",
   "headless": false,
-  "cart_url": "https://ecssl.pchome.com.tw/fsrwd/cart"
+  "cart_url": "https://ecssl.pchome.com.tw/fsrwd/cart",
+  "fast_reload_window_seconds": 30,
+  "fast_reload_interval_seconds": 3,
+  "checkout_wait_seconds": 30
 }

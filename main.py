@@ -99,8 +99,15 @@ class Config:
     headless: bool = False
     poll_interval_ms: int = 700
     early_click_seconds: int = 60
-    first_reload_after_seconds: int = 3
+    first_reload_after_seconds: int = 0
     reload_interval_seconds: int = 10
+    # 開賣後頭一段時間加密重新整理：2026-12-25 實測按鈕不會自己切換，
+    # 靠重新整理才打開，10 秒間隔讓程式晚了 11 秒才點到。
+    fast_reload_window_seconds: int = 30
+    fast_reload_interval_seconds: int = 3
+    # 付款頁在開賣塞車時可能先顯示骨架屏、幾秒後才有金額與付款方式；
+    # 2026-12-25 實測程式沒等就報錯關閉，訂單因此沒送出。
+    checkout_wait_seconds: int = 30
     max_checkout_attempts: int = 3
     profile_dir: str = ".browser-profile"
     cart_url: str = "https://ecssl.pchome.com.tw/fsrwd/cart"
@@ -144,8 +151,11 @@ def load_config(path: Path) -> Config:
         headless=bool(raw.get("headless", False)),
         poll_interval_ms=int(raw.get("poll_interval_ms", 700)),
         early_click_seconds=int(raw.get("early_click_seconds", 60)),
-        first_reload_after_seconds=int(raw.get("first_reload_after_seconds", 3)),
+        first_reload_after_seconds=int(raw.get("first_reload_after_seconds", 0)),
         reload_interval_seconds=int(raw.get("reload_interval_seconds", 10)),
+        fast_reload_window_seconds=int(raw.get("fast_reload_window_seconds", 30)),
+        fast_reload_interval_seconds=int(raw.get("fast_reload_interval_seconds", 3)),
+        checkout_wait_seconds=int(raw.get("checkout_wait_seconds", 30)),
         max_checkout_attempts=int(raw.get("max_checkout_attempts", 3)),
         profile_dir=str(raw.get("profile_dir", ".browser-profile")),
         cart_url=str(raw.get("cart_url", "https://ecssl.pchome.com.tw/fsrwd/cart")),
@@ -171,6 +181,10 @@ def validate_config(config: Config) -> None:
         raise GrabberError("poll_interval_ms 不可小於 300，避免過度頻繁檢查")
     if config.reload_interval_seconds < 5:
         raise GrabberError("reload_interval_seconds 不可小於 5，避免一直重新整理")
+    if config.fast_reload_interval_seconds < 2:
+        raise GrabberError("fast_reload_interval_seconds 不可小於 2，避免一直重新整理")
+    if not 5 <= config.checkout_wait_seconds <= 120:
+        raise GrabberError("checkout_wait_seconds 必須介於 5 到 120")
 
 
 def parse_amount(value: str) -> Optional[int]:
@@ -243,6 +257,13 @@ def should_click_now(now: datetime, config: Config, force_now: bool = False) -> 
         return True
     earliest = config.sale_time - timedelta(seconds=config.early_click_seconds)
     return earliest <= now <= config.monitor_until
+
+
+def reload_interval_for(elapsed_after_sale: float, config: Config) -> int:
+    """開賣後頭 fast_reload_window_seconds 秒加密重新整理，之後恢復一般間隔。"""
+    if 0 <= elapsed_after_sale <= config.fast_reload_window_seconds:
+        return config.fast_reload_interval_seconds
+    return config.reload_interval_seconds
 
 
 def setup_logging() -> logging.Logger:
@@ -639,7 +660,7 @@ class PChomeGrabber:
         self.screenshot(page, "cart-product-mismatch")
         raise GrabberError("購物車頁找不到預期商品，為避免買錯已停止")
 
-    def select_payment(self, page: Page) -> Optional[str]:
+    def select_payment(self, page: Page, warn: bool = True) -> Optional[str]:
         body = self.page_text(page)
         # 悠遊付已預設時，付款頁會顯示「行動支付」已選取且框內為悠遊付；
         # 點它會打開「選擇行動支付」彈窗（悠遊付在清單下方需捲動），
@@ -659,8 +680,41 @@ class PChomeGrabber:
                     return priority
                 except Exception as exc:
                     self.logger.warning("點選付款方式 %s 失敗：%s", priority, exc)
-        self.logger.warning("找不到可點的指定付款方式，可能已預選，或結帳頁文字不同。")
+        if warn:
+            self.logger.warning("找不到可點的指定付款方式，可能已預選，或結帳頁文字不同。")
         return None
+
+    def wait_checkout_ready(self, page: Page) -> tuple[Optional[str], Optional[int]]:
+        """等付款頁真正載入：總金額出現，且付款方式已選或頁面已顯示付款區塊。
+
+        開賣塞車時付款頁會先是骨架屏（2026-12-25 實測），固定等 1.5 秒
+        就檢查會抓不到金額而誤判失敗，因此每秒重試到 checkout_wait_seconds。
+        """
+        deadline = time.time() + self.config.checkout_wait_seconds
+        payment: Optional[str] = None
+        total: Optional[int] = None
+        waited = False
+        while True:
+            if payment is None:
+                payment = self.select_payment(page, warn=False)
+            body = self.page_text(page)
+            total = extract_total_twd(body)
+            loaded = any(
+                word in body for word in ["付款方式", "確認付款", "填寫付款資料"]
+            )
+            if total is not None and (payment is not None or loaded):
+                if waited:
+                    self.logger.info("付款頁已載入，繼續結帳。")
+                return payment, total
+            if time.time() >= deadline:
+                return payment, total
+            if not waited:
+                waited = True
+                self.logger.info(
+                    "付款頁尚未載入完成，等待中（最多 %s 秒）……",
+                    self.config.checkout_wait_seconds,
+                )
+            page.wait_for_timeout(1000)
 
     def verify_checkout(self, page: Page) -> int:
         # 商品已在商品頁與購物車頁核對；付款頁不顯示商品名稱，只核對總額。
@@ -750,9 +804,32 @@ class PChomeGrabber:
 
         self.handle_login_if_needed(page)
         self.handle_manual_challenge_if_needed(page)
-        payment = self.select_payment(page)
+        payment, total = self.wait_checkout_ready(page)
+        if total is None:
+            # 等滿仍抓不到金額：不要關瀏覽器，停在原頁讓使用者手動完成，
+            # 商品可能已在購物車，關掉就等於放棄（2026-12-25 實測教訓）。
+            self.screenshot(page, "checkout-total-unknown")
+            self.pause_for_manual(
+                page,
+                f"付款頁等了 {self.config.checkout_wait_seconds} 秒仍抓不到應付總金額，"
+                "請直接在瀏覽器手動完成結帳；若已手動送出，處理完按 Enter，程式不會重複下單",
+            )
+            # 使用者可能已手動送出訂單，頁面已離開付款頁；此時不再自動送出。
+            body = self.page_text(page)
+            order_number = extract_order_number(body)
+            if order_number:
+                self.logger.info("偵測到訂單編號，視為已手動完成，不再自動送出。")
+                return order_number
+            if "確認付款" not in body:
+                self.logger.info("頁面已離開付款頁，視為已手動處理，不再自動送出。")
+                return None
+            payment, total = self.wait_checkout_ready(page)
+            if total is None:
+                raise GrabberError("結帳頁抓不到應付總金額，已停止，請人工核對畫面")
         if payment:
             self.logger.info("已選擇付款方式：%s", payment)
+        else:
+            self.logger.warning("找不到可點的指定付款方式，可能已預選，或結帳頁文字不同。")
         try:
             validate_payment_choice(payment, self.config.allow_credit_card)
         except GrabberError:
@@ -842,7 +919,9 @@ class PChomeGrabber:
                 should_reload = time.time() - last_reload >= self.config.reload_interval_seconds
             elif elapsed_after_sale >= self.config.first_reload_after_seconds and reload_count == 0:
                 should_reload = True
-            elif elapsed_after_sale > 0 and time.time() - last_reload >= self.config.reload_interval_seconds:
+            elif elapsed_after_sale > 0 and time.time() - last_reload >= reload_interval_for(
+                elapsed_after_sale, self.config
+            ):
                 should_reload = True
 
             if should_reload:
@@ -954,7 +1033,16 @@ def main(argv: Optional[list[str]] = None) -> int:
                 elif args.check:
                     grabber.check_mode(page)
                 else:
-                    order_number = grabber.run_purchase(page)
+                    try:
+                        order_number = grabber.run_purchase(page)
+                    except GrabberError as exc:
+                        # 失敗時不要立刻關瀏覽器：商品可能已在購物車，
+                        # 停在原頁讓使用者接手手動結帳（2026-12-25 實測教訓）。
+                        beep()
+                        print(f"\n程式停止：{exc}")
+                        print("瀏覽器保持開啟，請先在瀏覽器確認購物車／訂單狀態，必要時手動完成結帳。")
+                        input("處理完按 Enter 關閉瀏覽器。")
+                        raise
                     if order_number:
                         print(f"\n完成，訂單編號：{order_number}")
                     elif not config.dry_run:
